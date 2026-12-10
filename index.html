@@ -61,6 +61,10 @@
   #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;max-width:90%;z-index:50;display:none;text-align:center}
   textarea{width:100%;min-height:95px;padding:10px;border-radius:9px;border:1px solid #cbd5e1;font-family:monospace;font-size:.8rem}
   .auth-err{color:#dc2626;font-size:.84rem;margin:6px 0 0;min-height:18px}
+  .auth-ok{color:#16a34a;font-size:.84rem;margin:6px 0 0;min-height:18px}
+  .mode-tabs{display:flex;gap:6px;margin-bottom:14px}
+  .mode-tab{flex:1;padding:8px;background:#e2e8f0;color:#334155;border-radius:9px;font-size:.78rem}
+  .mode-tab.active{background:#4f46e5;color:#fff}
 </style>
 </head>
 <body>
@@ -71,20 +75,31 @@
 
 <main>
   <div id="authCard" class="card">
-    <h2>Entrar na sua conta</h2>
-    <p style="font-size:.84rem;color:#64748b;margin:-4px 0 12px">Use o e-mail e a senha liberados para o seu acesso.</p>
+    <h2 id="authTitle">Entrar na sua conta</h2>
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab active" id="modeLogin" onclick="setAuthMode('login')">Entrar</button>
+      <button type="button" class="mode-tab" id="modeCadastro" onclick="setAuthMode('cadastro')">Criar conta</button>
+      <button type="button" class="mode-tab" id="modeReset" onclick="setAuthMode('reset')">Redefinir senha</button>
+    </div>
+    <p id="authDesc" style="font-size:.84rem;color:#64748b;margin:-4px 0 12px">Use o seu e-mail liberado e senha.</p>
+
     <div style="margin-bottom:10px">
       <label for="authEmail">E-mail</label>
       <input type="email" id="authEmail" placeholder="voce@exemplo.com" autocomplete="email">
     </div>
-    <div style="margin-bottom:12px">
+    <div id="boxAuthSenha" style="margin-bottom:10px">
       <label for="authSenha">Senha</label>
-      <input type="password" id="authSenha" placeholder="••••••••" autocomplete="current-password">
+      <input type="password" id="authSenha" placeholder="Mínimo 6 caracteres" autocomplete="current-password">
+    </div>
+    <div id="boxAuthSenha2" class="hidden" style="margin-bottom:12px">
+      <label for="authSenha2">Confirmar senha</label>
+      <input type="password" id="authSenha2" placeholder="Repita a senha" autocomplete="new-password">
     </div>
     <div class="row" style="margin-bottom:4px">
-      <button id="btnAuthSubmit" onclick="enviarAuth()">Entrar</button>
+      <button type="button" id="btnAuthSubmit" onclick="enviarAuth()">Entrar</button>
     </div>
     <p id="authErro" class="auth-err"></p>
+    <p id="authSucesso" class="auth-ok"></p>
   </div>
 
   <div id="appContent" class="hidden">
@@ -305,6 +320,16 @@
     </div>
 
     <div id="tabBackup" class="hidden">
+      <div class="card hidden" id="admBox">
+        <h2>Liberar acessos</h2>
+        <p style="font-size:.84rem;color:#475569;margin:-4px 0 10px">Digite o e-mail da pessoa e toque em Liberar. Ela vai em "Criar conta" e define a própria senha.</p>
+        <div class="row">
+          <input type="email" id="admEmail" placeholder="email@pessoa.com">
+          <button type="button" style="max-width:110px" onclick="liberarEmail()">Liberar</button>
+        </div>
+        <div id="admLista"></div>
+      </div>
+
       <div class="card">
         <h2>Saldo inicial e Reserva</h2>
         <div class="grid" style="margin-bottom:10px">
@@ -343,6 +368,8 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   setPersistence,
   browserLocalPersistence
@@ -351,7 +378,10 @@ import {
   getFirestore,
   doc,
   getDoc,
-  setDoc
+  setDoc,
+  deleteDoc,
+  collection,
+  getDocs
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -554,37 +584,137 @@ async function carregarDadosUsuario(user) {
   render();
 }
 
+const ADMIN_EMAIL = "lurodrigues98@hotmail.com";
+let authMode = "login";
+let ignorarAuthChange = false;
+
+function $(id) { return document.getElementById(id); }
+
 function traduzirErroAuth(err) {
   const code = (err && err.code) || "";
+  if (err && err.msg) return err.msg;
   if (code === "auth/invalid-email") return "Digite um e-mail válido.";
   if (code === "auth/missing-password") return "Digite sua senha.";
   if (code === "auth/invalid-credential" || code === "auth/user-not-found" || code === "auth/wrong-password") {
     return "E-mail ou senha incorretos.";
   }
+  if (code === "auth/email-already-in-use") return "Esse e-mail já tem conta. Use Entrar ou Redefinir senha.";
+  if (code === "auth/weak-password") return "Senha fraca. Use no mínimo 6 caracteres.";
   if (code === "auth/too-many-requests") return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
-  return "Não foi possível entrar. Confira seus dados e a conexão.";
+  if (code === "permission-denied" || code === "firestore/permission-denied") return "Não foi possível verificar a liberação. Tente de novo.";
+  return "Não foi possível concluir. Confira seus dados e a conexão.";
+}
+
+async function emailLiberado(email) {
+  email = (email || "").toLowerCase();
+  if (email === ADMIN_EMAIL) return true;
+  const s = await getDoc(doc(firestore, "liberados", email));
+  return s.exists();
+}
+
+function setAuthMode(modo) {
+  authMode = modo;
+  $("authErro").textContent = "";
+  $("authSucesso").textContent = "";
+  $("modeLogin").classList.toggle("active", modo === "login");
+  $("modeCadastro").classList.toggle("active", modo === "cadastro");
+  $("modeReset").classList.toggle("active", modo === "reset");
+  $("boxAuthSenha").classList.toggle("hidden", modo === "reset");
+  $("boxAuthSenha2").classList.toggle("hidden", modo !== "cadastro");
+  $("authSenha").autocomplete = modo === "cadastro" ? "new-password" : "current-password";
+  const titulos = { login: "Entrar na sua conta", cadastro: "Criar sua conta", reset: "Redefinir senha" };
+  const descs = {
+    login: "Use o seu e-mail liberado e senha.",
+    cadastro: "Use o e-mail que foi liberado para você e crie a sua senha.",
+    reset: "Digite seu e-mail. Enviaremos um link para criar uma nova senha."
+  };
+  const botoes = { login: "Entrar", cadastro: "Criar conta", reset: "Enviar link" };
+  $("authTitle").textContent = titulos[modo];
+  $("authDesc").textContent = descs[modo];
+  $("btnAuthSubmit").textContent = botoes[modo];
 }
 
 async function enviarAuth() {
-  const email = document.getElementById("authEmail").value.trim().toLowerCase();
-  const senha = document.getElementById("authSenha").value;
-  const errEl = document.getElementById("authErro");
+  const email = $("authEmail").value.trim().toLowerCase();
+  const senha = $("authSenha").value;
+  const senha2 = $("authSenha2").value;
+  const errEl = $("authErro");
+  const okEl = $("authSucesso");
   errEl.textContent = "";
-  if (!email || !senha) {
-    errEl.textContent = "Preencha e-mail e senha.";
+  okEl.textContent = "";
+  if (!email) {
+    errEl.textContent = "Digite o e-mail.";
     return;
   }
-  const btn = document.getElementById("btnAuthSubmit");
+  const btn = $("btnAuthSubmit");
   btn.disabled = true;
   try {
-    await setPersistence(auth, browserLocalPersistence);
-    await signInWithEmailAndPassword(auth, email, senha);
-    aviso("Login realizado!");
+    if (authMode === "reset") {
+      await sendPasswordResetEmail(auth, email);
+      okEl.textContent = "Se esse e-mail tiver conta, enviamos o link. Veja também o spam.";
+      return;
+    }
+    if (!senha) throw { msg: "Digite sua senha." };
+    if (authMode === "cadastro") {
+      if (senha.length < 6) throw { msg: "A senha precisa ter no mínimo 6 caracteres." };
+      if (senha !== senha2) throw { msg: "As senhas não conferem." };
+      let ok = false;
+      try { ok = await emailLiberado(email); } catch (e) { throw { msg: "Não foi possível verificar a liberação. Tente de novo." }; }
+      if (!ok) throw { msg: "Esse e-mail ainda não foi liberado. Fale com o administrador." };
+      await setPersistence(auth, browserLocalPersistence);
+      await createUserWithEmailAndPassword(auth, email, senha);
+      aviso("Conta criada!");
+    } else {
+      await setPersistence(auth, browserLocalPersistence);
+      await signInWithEmailAndPassword(auth, email, senha);
+      aviso("Login realizado!");
+    }
   } catch (e) {
     errEl.textContent = traduzirErroAuth(e);
   } finally {
     btn.disabled = false;
   }
+}
+
+async function listarLiberados() {
+  try {
+    const snap = await getDocs(collection(firestore, "liberados"));
+    const emails = snap.docs.map(d => d.id).sort();
+    $("admLista").innerHTML = emails.length
+      ? emails.map(e => `<div class="item"><span>${esc(e)}</span><button type="button" class="danger" data-email="${esc(e)}" onclick="removerLiberado(this.dataset.email)">Remover</button></div>`).join("")
+      : '<p style="font-size:.84rem;color:#64748b">Nenhum e-mail liberado ainda.</p>';
+  } catch (e) {
+    $("admLista").innerHTML = '<p style="font-size:.84rem;color:#dc2626">Não foi possível carregar a lista.</p>';
+  }
+}
+
+async function liberarEmail() {
+  const e = $("admEmail").value.trim().toLowerCase();
+  if (!e || !e.includes("@")) { aviso("Digite um e-mail válido."); return; }
+  try {
+    await setDoc(doc(firestore, "liberados", e), { ativo: true, em: new Date().toISOString() });
+    $("admEmail").value = "";
+    aviso("E-mail liberado!");
+    listarLiberados();
+  } catch (err) {
+    aviso("Não foi possível liberar. Só o administrador pode.");
+  }
+}
+
+async function removerLiberado(e) {
+  try {
+    await deleteDoc(doc(firestore, "liberados", e));
+    aviso("Acesso removido.");
+    listarLiberados();
+  } catch (err) {
+    aviso("Não foi possível remover.");
+  }
+}
+
+function mostrarAdmin(user) {
+  const eh = !!(user && user.email && user.email.toLowerCase() === ADMIN_EMAIL);
+  $("admBox").classList.toggle("hidden", !eh);
+  if (eh) listarLiberados();
 }
 
 async function sairConta() {
@@ -601,11 +731,21 @@ onAuthStateChanged(auth, async (user) => {
   const authCard = document.getElementById("authCard");
   const appContent = document.getElementById("appContent");
   if (currentUser) {
+    let liberado = false;
+    try { liberado = await emailLiberado(currentUser.email); } catch (e) { liberado = false; }
+    if (!liberado) {
+      try { await signOut(auth); } catch (e) {}
+      aviso("Este e-mail não está liberado.");
+      $("authErro").textContent = "Este e-mail não está liberado. Fale com o administrador.";
+      return;
+    }
     authCard.classList.add("hidden");
     appContent.classList.remove("hidden");
     document.getElementById("lblUsuarioEmail").textContent = currentUser.email || "Conta ativa";
+    mostrarAdmin(currentUser);
     await carregarDadosUsuario(currentUser);
   } else {
+    mostrarAdmin(null);
     db = dadosIniciais();
     pagandoIdx = null;
     removendoIdx = null;
@@ -1430,6 +1570,9 @@ function resetarPadrao() {
 
 Object.assign(window, {
   enviarAuth,
+  setAuthMode,
+  liberarEmail,
+  removerLiberado,
   sairConta,
   setTab,
   novoMes,
