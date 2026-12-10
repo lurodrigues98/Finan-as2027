@@ -48,4 +48,398 @@
   .tab{flex:1 1 45%;padding:9px;background:#e2e8f0;color:#334155;border-radius:9px;font-size:.85rem}
   .tab.active{background:#4f46e5;color:#fff}
   .hidden{display:none}
-  .chip{padding:7px 12px;border-radius:
+  .chip{padding:7px 12px;border-radius:999px;font-size:.84rem;font-weight:600;border:2px solid var(--c);color:var(--c);background:#fff;cursor:pointer;user-select:none}
+  .chip.on{background:var(--c);color:#fff}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .mini{display:inline-block;width:6px;height:6px;border-radius:50%;border:1px solid #fff;box-sizing:border-box}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .cal-h{text-align:center;font-size:.72rem;color:#64748b;font-weight:700;padding-bottom:2px}
+  .cal-d{min-height:46px;border-radius:9px;background:#f1f5f9;padding:3px 4px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;font-size:.7rem;color:#475569;box-sizing:border-box}
+  .cal-d b{font-size:.68rem;text-align:right}
+  .leg{display:flex;gap:4px;align-items:center;font-size:.72rem;color:#64748b;margin-top:8px}
+  .leg i{display:inline-block;width:14px;height:14px;border-radius:4px}
+  #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;max-width:90%;z-index:50;display:none;text-align:center}
+  textarea{width:100%;min-height:95px;padding:10px;border-radius:9px;border:1px solid #cbd5e1;font-family:monospace;font-size:.8rem}
+  .auth-err{color:#dc2626;font-size:.84rem;margin:6px 0 0;min-height:18px}
+  .auth-ok{color:#16a34a;font-size:.84rem;margin:6px 0 0;min-height:18px}
+  .mode-tabs{display:flex;gap:6px;margin-bottom:14px}
+  .mode-tab{flex:1;padding:8px;background:#e2e8f0;color:#334155;border-radius:9px;font-size:.82rem}
+  .mode-tab.active{background:#4f46e5;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>Minhas Finanças</h1>
+  <p id="subHeader">Controle mensal, metas e reserva</p>
+</header>
+
+<main>
+  <div id="authCard" class="card">
+    <h2 id="authTitle">Entrar na sua conta</h2>
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab active" id="modeLogin" onclick="setAuthMode('login')">Entrar</button>
+      <button type="button" class="mode-tab" id="modeCadastro" onclick="setAuthMode('cadastro')">Criar conta</button>
+      <button type="button" class="mode-tab" id="modeReset" onclick="setAuthMode('reset')">Redefinir senha</button>
+    </div>
+    <p id="authDesc" style="font-size:.84rem;color:#64748b;margin:-4px 0 12px">Use o seu e-mail liberado e senha.</p>
+
+    <div style="margin-bottom:10px">
+      <label for="authEmail">E-mail</label>
+      <input type="email" id="authEmail" placeholder="voce@exemplo.com" autocomplete="email">
+    </div>
+
+    <div id="boxAuthSenha" style="margin-bottom:10px">
+      <label for="authSenha" id="lblAuthSenha">Senha</label>
+      <input type="password" id="authSenha" placeholder="Mínimo 6 caracteres" autocomplete="current-password">
+    </div>
+
+    <div id="boxAuthSenha2" class="hidden" style="margin-bottom:12px">
+      <label for="authSenha2">Confirmar senha</label>
+      <input type="password" id="authSenha2" placeholder="Repita a senha" autocomplete="new-password">
+    </div>
+
+    <div class="row" style="margin-bottom:4px">
+      <button type="button" id="btnAuthSubmit" onclick="enviarAuth()">Entrar</button>
+    </div>
+    <p id="authErro" class="auth-err"></p>
+    <p id="authSucesso" class="auth-ok"></p>
+  </div>
+
+  <div id="appContent" class="hidden">
+    <div class="user-bar">
+      <span id="lblUsuarioEmail">Conectado</span>
+      <button type="button" class="sec" onclick="sairConta()">Sair</button>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:12px">
+        <div style="flex:1">
+          <label for="mesSelect">Mês selecionado</label>
+          <select id="mesSelect"></select>
+        </div>
+        <div style="width:120px;padding-top:20px">
+          <button type="button" class="sec" onclick="novoMes()">+ Mês</button>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-bottom:10px">
+        <div class="stat">
+          <small>Saldo Inicial Base</small>
+          <strong id="lblSaldoBase">R$ 0,00</strong>
+        </div>
+        <div class="stat">
+          <small>Reserva Atual</small>
+          <strong class="neu" id="lblReserva">R$ 0,00</strong>
+        </div>
+        <div class="stat">
+          <small>Fluxo do Mês</small>
+          <strong id="lblFluxoMes">R$ 0,00</strong>
+        </div>
+        <div class="stat">
+          <small>Saldo Acumulado</small>
+          <strong id="lblSaldoAcum">R$ 0,00</strong>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="stat">
+          <small>Renda</small>
+          <strong class="pos" id="lblRenda">R$ 0,00</strong>
+        </div>
+        <div class="stat">
+          <small>Fixos + Orç/Gastos</small>
+          <strong id="lblSaidas">R$ 0,00</strong>
+        </div>
+        <div class="stat">
+          <small>Meta do Mês</small>
+          <strong class="neu" id="lblMeta">R$ 0,00</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab active" id="btnTabResumo" onclick="setTab('resumo')">Resumo & Gastos</button>
+      <button type="button" class="tab" id="btnTabFixos" onclick="setTab('fixos')">Fixos & Orçamento</button>
+      <button type="button" class="tab" id="btnTabGuardado" onclick="setTab('guardado')">Guardado & Meta 12m</button>
+      <button type="button" class="tab" id="btnTabBackup" onclick="setTab('backup')">Backup & Ajustes</button>
+    </div>
+
+    <div id="tabResumo">
+      <div class="card">
+        <h2>Lançar gasto variável</h2>
+        <div class="row">
+          <input type="text" id="gastoDesc" placeholder="Descrição (ex: Mercado)">
+          <input type="number" step="0.01" id="gastoValor" placeholder="Valor (R$)" style="max-width:130px">
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label for="gastoData">Data do gasto</label>
+            <input type="date" id="gastoData" onchange="atualizarCredito()">
+          </div>
+        </div>
+        <div class="row">
+          <select id="gastoForma" onchange="atualizarCredito()">
+            <option value="pix">Pix</option>
+            <option value="credito">Cartão de crédito</option>
+            <option value="debito">Cartão de débito</option>
+          </select>
+        </div>
+        <div class="row hidden" id="boxCartao">
+          <select id="gastoCartao" onchange="onCartaoChange()"></select>
+          <input type="text" id="gastoCartaoOutro" placeholder="Nome do cartão" class="hidden" oninput="atualizarCredito()">
+        </div>
+        <div class="row hidden" id="boxCredito">
+          <select id="gastoTipo" onchange="atualizarCredito()">
+            <option value="avista">À vista (1x)</option>
+            <option value="parcelado">Parcelado</option>
+          </select>
+          <input type="number" id="gastoParcelas" min="2" max="48" step="1" value="2" placeholder="Nº de parcelas" class="hidden" style="max-width:150px" oninput="atualizarCredito()">
+        </div>
+        <div class="row hidden" id="boxVira">
+          <div style="flex:1">
+            <label for="cartaoVira">Dia que o cartão vira</label>
+            <input type="number" id="cartaoVira" min="1" max="31" step="1" placeholder="Ex: 5" oninput="salvarVira()">
+          </div>
+          <div style="flex:1">
+            <label for="cartaoVenc">Dia do vencimento</label>
+            <input type="number" id="cartaoVenc" min="1" max="31" step="1" placeholder="Ex: 12" oninput="salvarVira()">
+          </div>
+        </div>
+        <p id="infoParcela" class="hidden" style="font-size:.84rem;color:#475569;margin:0 0 8px"></p>
+
+        <label>Categoria</label>
+        <div id="gastoCatChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
+        <input type="hidden" id="gastoCat" value="mercado">
+        <div class="row">
+          <button type="button" onclick="addGasto()">Adicionar gasto</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Calendário de gastos <span id="calTotal" style="font-size:.85rem;color:#64748b;font-weight:600"></span></h2>
+        <div class="cal" id="calHead"></div>
+        <div class="cal" id="calGrid" style="margin-top:4px"></div>
+        <div class="leg"><span>menos</span><i style="background:#fde68a"></i><i style="background:#fdba74"></i><i style="background:#fb923c"></i><i style="background:#ef4444"></i><span>mais</span></div>
+        <p id="calForma" style="font-size:.84rem;color:#475569;margin:10px 0 0"></p>
+        <div id="calDia" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h2>Gasto acumulado do mês</h2>
+        <p id="acumResumo" style="font-size:.88rem;color:#475569;margin:-4px 0 10px"></p>
+        <div style="overflow-x:auto" id="acumTabela"></div>
+      </div>
+
+      <div class="card">
+        <h2>Orçamento por categoria</h2>
+        <div id="orcBars"></div>
+      </div>
+
+      <div class="card">
+        <h2>Gastos lançados no mês</h2>
+        <div id="listaGastos"></div>
+      </div>
+    </div>
+
+    <div id="tabFixos" class="hidden">
+      <div class="card">
+        <h2>Renda e Meta do mês</h2>
+        <div class="grid">
+          <div>
+            <label>Renda do mês (R$)</label>
+            <input type="number" step="0.01" id="inpRenda" onchange="salvarRendaMeta()">
+          </div>
+          <div>
+            <label>Meta a guardar (R$)</label>
+            <input type="number" step="0.01" id="inpMeta" onchange="salvarRendaMeta()">
+          </div>
+        </div>
+        <div id="resumoMes" style="margin-top:14px;font-size:.9rem"></div>
+        <button type="button" id="btnSug" class="sec hidden" style="margin-top:8px" onclick="usarSugestao()"></button>
+        <button type="button" id="btnMetaOk" class="sec" style="margin-top:10px" onclick="toggleMetaOk(mesAtual)">Consegui guardar a meta deste mês</button>
+      </div>
+
+      <div class="card">
+        <h2>Orçamento planejado (R$)</h2>
+        <div class="grid" id="orcInputs"></div>
+      </div>
+
+      <div class="card">
+        <h2>Contas fixas (<span id="totalFixosLbl">R$ 0,00</span>)</h2>
+        <p id="resumoPagos" style="font-size:.84rem;color:#475569;margin:-4px 0 10px"></p>
+        <div class="row">
+          <input type="text" id="fixoNome" placeholder="Nome da conta">
+          <input type="number" step="0.01" id="fixoValor" placeholder="Valor (R$)" style="max-width:130px">
+        </div>
+        <div class="row">
+          <select id="fixoTipo" onchange="onFixoTipo()"></select>
+          <select id="fixoCartao" class="hidden"></select>
+        </div>
+        <div class="row">
+          <select id="fixoRepete" onchange="onFixoRepete()">
+            <option value="uma">Cobrar só neste mês</option>
+            <option value="ate">Repetir todo mês até…</option>
+          </select>
+          <input type="month" id="fixoAte" class="hidden">
+        </div>
+        <div class="row">
+          <button type="button" onclick="addFixo()">+ Adicionar conta fixa</button>
+        </div>
+        <div id="listaFixos"></div>
+      </div>
+    </div>
+
+    <div id="tabGuardado" class="hidden">
+      <div class="card">
+        <h2>Quanto tenho guardado</h2>
+        <div style="font-size:1.7rem;font-weight:700;color:#16a34a" id="lblGuardadoTotal">R$ 0,00</div>
+        <p style="font-size:.84rem;color:#475569;margin:4px 0 0">Soma da reserva inicial com as metas mensais marcadas como guardadas.</p>
+      </div>
+
+      <div class="card">
+        <h2>Meta de 12 meses</h2>
+        <div class="grid">
+          <div>
+            <label>Quanto quero juntar (R$)</label>
+            <input type="number" step="0.01" id="plano12" onchange="salvarPlano()">
+          </div>
+          <div>
+            <label>Mês de início (AAAA-MM)</label>
+            <input type="month" id="planoInicio" onchange="salvarPlano()">
+          </div>
+        </div>
+        <div style="margin-top:14px">
+          <div class="bar-head"><span id="lblPlanoTxt">Defina sua meta acima</span><span id="lblPlanoPct"></span></div>
+          <div class="bar"><div id="barPlano" style="width:0%"></div></div>
+          <p style="font-size:.84rem;color:#475569;margin:8px 0 0" id="lblPlanoInfo"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Mês a mês</h2>
+        <p style="font-size:.84rem;color:#475569;margin:-4px 0 10px">Toque em "OK" quando conseguir guardar a meta daquele mês.</p>
+        <div id="listaPlano"></div>
+      </div>
+    </div>
+
+    <div id="tabBackup" class="hidden">
+      <div class="card">
+        <h2>Saldo inicial e Reserva</h2>
+        <div class="grid" style="margin-bottom:10px">
+          <div>
+            <label>Saldo inicial base (R$)</label>
+            <input type="number" step="0.01" id="inpSaldoBase" onchange="salvarBase()">
+          </div>
+          <div>
+            <label>Reserva acumulada (R$)</label>
+            <input type="number" step="0.01" id="inpReservaBase" onchange="salvarBase()">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Exportar / Importar Backup</h2>
+        <p style="font-size:.84rem;color:#475569;margin-top:0">Guarde o código JSON abaixo de vez em quando para manter uma cópia de segurança dos seus dados.</p>
+        <div class="row">
+          <button type="button" onclick="exportarDados()">Exportar JSON</button>
+          <button type="button" class="sec" onclick="importarDados()">Importar JSON</button>
+        </div>
+        <textarea id="backupArea" placeholder="Cole aqui um backup JSON para importar ou clique em Exportar..."></textarea>
+        <div style="margin-top:10px">
+          <button type="button" class="danger" onclick="resetarPadrao()">Apagar tudo e recomeçar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut,
+  setPersistence,
+  browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// ======================================================
+// 1. CONFIGURAÇÃO DO PROJETO FIREBASE (metas27)
+// ======================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyB_7nwqqzOdi3Vq0wDbZLPcV6LpYHUikyY",
+  authDomain: "metas27.firebaseapp.com",
+  projectId: "metas27",
+  storageBucket: "metas27.firebasestorage.app",
+  messagingSenderId: "500471108964",
+  appId: "1:500471108964:web:217d296e9c67a6af66d671",
+  measurementId: "G-R9FNH49MNG"
+};
+
+// ======================================================
+// 2. E-MAILS LIBERADOS PARA CRIAR CONTA E ACESSAR
+// Adicione novos e-mails aqui em minúsculas, separados por vírgula.
+// ======================================================
+const EMAILS_LIBERADOS = [
+  "lurodrigues98@hotmail.com"
+  // Exemplo: "outrapessoa@exemplo.com"
+];
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const firestore = getFirestore(app);
+
+let currentUser = null;
+let authMode = "login";
+let pagandoIdx = null;
+let pagandoMes = "";
+let removendoIdx = null;
+let removendoMes = "";
+let sugestaoMes = 0;
+let diaSel = "";
+let toastTimer;
+let resetArmado = false;
+
+const CATS = {
+  mercado: "Alimentação / Mercado",
+  alimfora: "Alimentação fora",
+  compras: "Compras pessoais",
+  farmacia: "Farmácia",
+  gasolina: "Gasolina",
+  ifood: "iFood",
+  lazer: "Lazer",
+  outros: "Outros",
+  saude: "Saúde / Cuidados",
+  transporte: "Transporte / Uber / 99",
+  assinaturas: "Assinaturas",
+  carro: "Carro / Estac. / Pedágio / Lava Jato"
+};
+const CORES = {
+  mercado: "#16a34a",
+  alimfora: "#f97316",
+  compras: "#ec4899",
+  farmacia: "#0891b2",
+  gasolina: "#ca8a04",
+  ifood: "#dc2626",
+  lazer: "#7c3aed",
+  outros: "#64748b",
+  saude: "#2563eb",
+  transporte: "#65a30d",
+  assinaturas: "#c026d3",
+  carro: "#0f766e"
+};
+const TIPOS_FIXO = ["Telefone", "Aluguel", "Carro", "Empresário", "Cartão de crédito", "Empréstimos", "Seguro", "Compras online"];
+const CARTOES = {
+  "Nubank": "#820ad1",
+  "
